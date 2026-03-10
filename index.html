@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="ti">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Institutional Master Bot - ዓቢ ዓቢ ዓቢ ተኽእሎ</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Ethiopic:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root { --status-color: #111; }
+        body { font-family: 'Noto Sans Ethiopic', sans-serif; background: #050505; color: #ffffff; margin: 0; padding: 0; transition: background 0.5s; }
+        .full-screen-alert { width: 100%; padding: 30px 15px; text-align: center; border-bottom: 5px solid #222; background: var(--status-color); transition: 0.5s; }
+        .container { max-width: 1200px; margin: auto; padding: 15px; display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+        .card { background: #111; padding: 20px; border-radius: 15px; border: 1px solid #222; position: relative; }
+        .price-val { font-size: 45px; font-weight: 900; margin: 10px 0; font-family: 'Arial Black', sans-serif; letter-spacing: -2px; }
+        .reason-box { background: rgba(0,0,0,0.5); padding: 15px; border-radius: 10px; font-size: 16px; line-height: 1.6; border: 1px dashed #444; margin-top: 10px; }
+        .big-signal { font-size: 28px; font-weight: 900; text-transform: uppercase; display: block; margin-bottom: 10px; }
+        
+        /* Status Colors */
+        .mode-buy { background: #00331a !important; border-bottom-color: #00ff88 !important; }
+        .mode-sell { background: #33000a !important; border-bottom-color: #ff3355 !important; }
+        .mode-wait { background: #332200 !important; border-bottom-color: #f0b90b !important; }
+        
+        .up-text { color: #00ff88; }
+        .down-text { color: #ff3355; }
+        canvas { max-height: 160px; }
+        @media (max-width: 800px) { .container { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body id="mainBody">
+
+<!-- ዋና ምልክት (Full Width Alert) -->
+<div id="masterAlert" class="full-screen-alert">
+    <div id="bigSignalText" class="big-signal">SCANNING INSTITUTIONAL FLOW...</div>
+    <div id="aiMainReason" style="font-size: 18px; color: #bbb;">ባንክታትን ትካላትን ዳታ ይእክቡ ኣለዉ። ተጸበ...</div>
+</div>
+
+<div class="container">
+    <!-- Bitcoin Card -->
+    <div class="card">
+        <h3 style="color:#f0b90b; margin:0;">BITCOIN (Institutional)</h3>
+        <div id="btcPrice" class="price-val">SYNCING...</div>
+        <canvas id="btcChart"></canvas>
+        <div class="reason-box" id="btcReason">ባንክታት ንቢትኮይን ዝምልከት ሓበሬታ ይምርምሩ ኣለዉ።</div>
+    </div>
+
+    <!-- Gold Card -->
+    <div class="card">
+        <h3 style="color:#ffd700; margin:0;">GOLD (Central Banks)</h3>
+        <div id="goldPrice" class="price-val">SYNCING...</div>
+        <canvas id="goldChart"></canvas>
+        <div class="reason-box" id="goldReason">ማእከላይ ባንክታት ንወርቂ ዝምልከት ሓበሬታ ይምርምሩ ኣለዉ።</div>
+    </div>
+</div>
+
+<script>
+    let btcMemory = [], goldMemory = [];
+    let btcPrev = 0, goldPrev = 0;
+
+    function initChart(id, color) {
+        return new Chart(document.getElementById(id), {
+            type: 'line',
+            data: { labels: [], datasets: [{ data: [], borderColor: color, borderWidth: 3, tension: 0.3, pointRadius: 0 }] },
+            options: { plugins: { legend: { display: false } }, scales: { x: { display: false }, y: { display: true, position: 'right', grid: { color: '#111' }, ticks: { color: '#555', font: { size: 10 } } } } }
+        });
+    }
+
+    const btcChart = initChart('btcChart', '#f0b90b');
+    const goldChart = initChart('goldChart', '#ffd700');
+
+    async function syncMarket() {
+        try {
+            const b_res = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd');
+            const b_json = await b_res.json();
+            const btc = b_json.bitcoin.usd;
+
+            const g_res = await fetch('https://api.gold-api.com/price/XAU');
+            const g_json = await g_res.json();
+            const gold = g_json.price;
+
+            processAsset('BTC', btc, btcPrev, btcMemory, btcChart, 'btcPrice', 'btcReason');
+            processAsset('GOLD', gold, goldPrev, goldMemory, goldChart, 'goldPrice', 'goldReason');
+
+            updateMasterSignal(btc, btcPrev, gold, goldPrev);
+
+            btcPrev = btc; goldPrev = gold;
+        } catch (e) { console.log("Sync Error..."); }
+    }
+
+    function processAsset(name, price, prev, memory, chart, pId, rId) {
+        const pDiv = document.getElementById(pId);
+        pDiv.innerText = "$" + price.toLocaleString();
+        if (prev !== 0) pDiv.className = price > prev ? "price-val up-text" : "price-val down-text";
+
+        memory.push(price);
+        if (memory.length > 20) memory.shift();
+        chart.data.labels.push("");
+        chart.data.datasets[0].data.push(price);
+        if (chart.data.labels.length > 20) { chart.data.labels.shift(); chart.data.datasets[0].data.shift(); }
+        chart.update();
+    }
+
+    function updateMasterSignal(btc, btcP, gold, goldP) {
+        const alertDiv = document.getElementById('masterAlert');
+        const signalText = document.getElementById('bigSignalText');
+        const reasonText = document.getElementById('aiMainReason');
+        
+        if (btcP === 0) return;
+
+        let btcChange = ((btc - btcP) / btcP) * 100;
+        let absChange = Math.abs(btcChange);
+
+        // --- INSTITUTIONAL ENGINE ---
+        
+        // 1. ዓቢ ዓቢ ዓቢ (Extreme Pump)
+        if (btcChange > 0.04) {
+            alertDiv.className = "full-screen-alert mode-buy";
+            signalText.innerText = "🚀 ዓቢ ዓቢ ዓቢ ተኽእሎ ኣሎ! ሕጂ እተው!";
+            reasonText.innerHTML = `<strong>ምክንያቱ:</strong> ዓበይቲ ትካላት (Whales) ሓያል Liquidity የውጽኡ ኣለዉ። ዋጋ ካብ ቁጽጽር ወጻኢ ክንህር ስለ ዝኾነ፡ ካብ ዕዳጋ ከይትተርፍ ሕጂ እዋን ምእታው እዩ።`;
+        } 
+        // 2. ዓቢ ዓቢ ዓቢ (Extreme Dump)
+        else if (btcChange < -0.04) {
+            alertDiv.className = "full-screen-alert mode-sell";
+            signalText.innerText = "🚨 ዓቢ ዓቢ ዓቢ ተኽእሎ ኣሎ! ሕጂ ውጻእ!";
+            reasonText.innerHTML = `<strong>ምክንያቱ:</strong> ዓበይቲ ባንክታት ንብረቶም ብጃምላ ይሸጡ (Dump) ኣለዉ። ዕዳጋ ክቃለስን ክወድቅን ተኽእሎኡ ኣዝዩ ልዑል ስለ ዝኾነ፡ ኪሳራ ንምክልኻል ሕጂ ውጻእ።`;
+        }
+        // 3. ዛሕልታትን ዓፋጎ ትረድታትን (Slowing/Consolidation)
+        else if (absChange < 0.003) {
+            alertDiv.className = "full-screen-alert mode-wait";
+            signalText.innerText = "⚠️ ዛሕልታትን ዓፋጎ ትረድታትን ይርአ ኣሎ!";
+            reasonText.innerHTML = `<strong>ምክንያቱ:</strong> ዕዳጋ ኣንፈቱ ስኢኑ "ዓፋጎ" ይፈጥር ኣሎ። ባንክታት ካብ ዕዳጋ ይወጹ ኣለዉ ወይ ሓድሽ ዜና ይጽበዩ ኣለዉ። ኩነታት ክቕየር ተኽእሎ ስለ ዘሎ፡ ትርፍኻ ሒዝካ ሕጂ ውጻእ።`;
+        }
+        // 4. Normal Trend Up
+        else if (btcChange > 0) {
+            alertDiv.className = "full-screen-alert";
+            signalText.innerText = "📈 ዕዳጋ ይውስኽ ኣሎ";
+            reasonText.innerText = "ምክንያቱ: ባንክታት ዋጋ ሒዞም ንላዕሊ ይደፍኡ ኣለዉ። ንቑሕ ኩን።";
+        }
+        // 5. Normal Trend Down
+        else {
+            alertDiv.className = "full-screen-alert";
+            signalText.innerText = "📉 ዕዳጋ ይጎድል ኣሎ";
+            reasonText.innerText = "ምክንያቱ: ባንክታት ንብረቶም በብቑሩብ የውርዱ ኣለዉ።";
+        }
+    }
+
+    setInterval(syncMarket, 5000); // Institutional Speed (5s)
+    syncMarket();
+</script>
+
+</body>
+</html>
